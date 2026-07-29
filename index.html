@@ -143,10 +143,63 @@
     text-transform: uppercase;
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
   }
   .date .dow {
     margin-left: 6px;
     color: var(--fg-faint);
+  }
+
+  /* countdown to the next event, shown beside the date */
+  .countdown {
+    color: var(--accent);
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+  .countdown::before {
+    content: "·";
+    color: var(--fg-faint);
+    margin: 0 12px;
+    letter-spacing: 0;
+  }
+  .countdown.hidden { display: none; }
+  .countdown.due { animation: dueBlink 1.6s ease-in-out infinite; }
+  @keyframes dueBlink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.3; }
+  }
+
+  /* countdown inputs inside the settings panel */
+  .fields {
+    display: grid;
+    gap: 8px;
+    padding: 2px 12px 10px;
+  }
+  .fields.hidden { display: none; }
+  .fields input {
+    width: 100%;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--fg);
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: oklch(1 0 0 / 0.7);
+    font-variant-numeric: tabular-nums;
+  }
+  .fields input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px oklch(0.62 0.08 240 / 0.18);
+  }
+  .field-note {
+    font-size: 11px;
+    color: var(--fg-faint);
+    letter-spacing: 0.02em;
+    min-height: 14px;
   }
 
   /* top-left nav pill (FOCUS / back) */
@@ -1116,7 +1169,8 @@
     background: oklch(0.28 0.01 250 / 0.7);
   }
 
-  body.dark .task-input {
+  body.dark .task-input,
+  body.dark .fields input {
     background: oklch(0.19 0.01 250 / 0.8);
   }
 
@@ -1185,7 +1239,7 @@
       <span id="hh">00</span><span class="sep">:</span><span id="mm">00</span><span class="seconds"><span class="sep">:</span><span id="ss">00</span></span>
     </div>
     <div class="date">
-      <span id="date">----/--/--</span><span class="dow" id="dow">(-)</span>
+      <span id="date">----/--/--</span><span class="dow" id="dow">(-)</span><span class="countdown hidden" id="countdown"></span>
     </div>
   </main>
 
@@ -1332,6 +1386,18 @@
       </div>
       <div class="toggle" aria-hidden="true"></div>
     </div>
+    <div class="row" id="row-countdown" role="switch" aria-checked="false" tabindex="0">
+      <div>
+        <div class="row-label">次の予定まで</div>
+        <div class="row-hint">日付の横に残り時間を表示</div>
+      </div>
+      <div class="toggle" aria-hidden="true"></div>
+    </div>
+    <div class="fields hidden" id="cd-fields">
+      <input type="time" id="cd-time" aria-label="予定の時刻" />
+      <input type="text" id="cd-label" maxlength="16" placeholder="予定名（任意）" aria-label="予定名" />
+      <div class="field-note" id="cd-note"></div>
+    </div>
   </div>
 
 <script>
@@ -1357,23 +1423,115 @@
     dowEl.textContent = `(${DOW[d.getDay()]})`;
     fcHH.textContent = pad(d.getHours());
     fcMM.textContent = pad(d.getMinutes());
+    expireCountdown(d);
+    renderCountdown(d);
   }
-  tick();
-  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
 
   // ── Settings ───────────────────────────────────────────────
   const STORE_KEY = 'simple-clock-settings';
-  const defaults = { showSeconds: true, showBg: true, darkMode: false };
+  const defaults = {
+    showSeconds: true,
+    showBg: true,
+    darkMode: false,
+    countdown: false,
+    cdTime: '',      // 'HH:MM'
+    cdLabel: '',
+    cdTarget: null,  // 目標時刻の絶対時間 (ms)
+  };
   let state = { ...defaults };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) state = { ...defaults, ...JSON.parse(raw) };
   } catch (e) {}
+  // 壊れた保存値でも時計自体が止まらないように型を整える
+  if (typeof state.cdTime !== 'string') state.cdTime = '';
+  if (typeof state.cdLabel !== 'string') state.cdLabel = '';
+  if (typeof state.cdTarget !== 'number' || !isFinite(state.cdTarget)) state.cdTarget = null;
 
   const body = document.body;
   const rowSeconds = document.getElementById('row-seconds');
   const rowBg      = document.getElementById('row-bg');
   const rowDark    = document.getElementById('row-dark');
+  const rowCd      = document.getElementById('row-countdown');
+  const cdFields     = document.getElementById('cd-fields');
+  const cdTimeInput  = document.getElementById('cd-time');
+  const cdLabelInput = document.getElementById('cd-label');
+  const cdNote       = document.getElementById('cd-note');
+  const cdEl         = document.getElementById('countdown');
+
+  // ── Countdown to the next event ────────────────────────────
+  // 'HH:MM' から、base より後の直近の日時を求める（過ぎていれば翌日）
+  function nextOccurrence(hhmm, base) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+    if (!m) return null;
+    const h = Number(m[1]);
+    const mi = Number(m[2]);
+    if (h > 23 || mi > 59) return null;
+    const t = new Date(base);
+    t.setHours(h, mi, 0, 0);
+    if (t.getTime() <= base.getTime()) t.setDate(t.getDate() + 1);
+    return t.getTime();
+  }
+
+  const GRACE_MS = 10 * 60 * 1000; // 時刻を過ぎてから表示を残す時間
+
+  // 予定時刻を10分過ぎたら自動で片付ける
+  function expireCountdown(now) {
+    if (state.cdTarget && now.getTime() - state.cdTarget > GRACE_MS) {
+      state.cdTarget = null;
+      state.cdTime = '';
+      applySettings();
+    }
+  }
+
+  function renderCountdown(now) {
+    const active = state.countdown && state.cdTarget;
+    cdEl.classList.toggle('hidden', !active);
+    if (!active) {
+      cdEl.classList.remove('due');
+      cdEl.textContent = '';
+      return;
+    }
+    const name = state.cdLabel.trim();
+    const diff = state.cdTarget - now.getTime();
+    if (diff <= 0) {
+      cdEl.classList.add('due');
+      cdEl.textContent = name ? `${name} の時刻です` : '予定の時刻です';
+      return;
+    }
+    cdEl.classList.remove('due');
+    const total = Math.ceil(diff / 1000);
+    const h = Math.floor(total / 3600);
+    const mi = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const rest = h > 0 ? `${h}:${pad(mi)}:${pad(s)}` : `${mi}:${pad(s)}`;
+    cdEl.textContent = `${name || '次の予定'}まで ${rest}`;
+  }
+
+  function updateCdNote() {
+    if (!state.cdTarget) {
+      cdNote.textContent = state.countdown ? '予定の時刻を入力してください' : '';
+      return;
+    }
+    const t = new Date(state.cdTarget);
+    const startOfDay = (d) => {
+      const x = new Date(d);
+      x.setHours(0, 0, 0, 0);
+      return x.getTime();
+    };
+    const today = startOfDay(new Date());
+    const tomorrow = (() => {
+      const x = new Date();
+      x.setHours(0, 0, 0, 0);
+      x.setDate(x.getDate() + 1);
+      return x.getTime();
+    })();
+    const day = startOfDay(t);
+    const dayLabel = day === today ? '今日'
+      : day === tomorrow ? '明日'
+      : `${t.getMonth() + 1}/${t.getDate()}`;
+    cdNote.textContent = `${dayLabel} ${pad(t.getHours())}:${pad(t.getMinutes())} に予定`;
+  }
 
   function applySettings() {
     body.classList.toggle('no-seconds', !state.showSeconds);
@@ -1385,12 +1543,22 @@
     rowBg.setAttribute('aria-checked', String(state.showBg));
     rowDark.classList.toggle('on', state.darkMode);
     rowDark.setAttribute('aria-checked', String(state.darkMode));
+    rowCd.classList.toggle('on', state.countdown);
+    rowCd.setAttribute('aria-checked', String(state.countdown));
+    cdFields.classList.toggle('hidden', !state.countdown);
+    if (cdTimeInput.value !== state.cdTime) cdTimeInput.value = state.cdTime;
+    if (cdLabelInput.value !== state.cdLabel) cdLabelInput.value = state.cdLabel;
+    updateCdNote();
+    renderCountdown(new Date());
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
   }
-  applySettings();
 
-  function bindToggle(el, key) {
-    const flip = () => { state[key] = !state[key]; applySettings(); };
+  function bindToggle(el, key, onEnable) {
+    const flip = () => {
+      state[key] = !state[key];
+      if (state[key] && onEnable) onEnable();
+      applySettings();
+    };
     el.addEventListener('click', flip);
     el.addEventListener('keydown', (e) => {
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
@@ -1399,6 +1567,31 @@
   bindToggle(rowSeconds, 'showSeconds');
   bindToggle(rowBg,      'showBg');
   bindToggle(rowDark,    'darkMode');
+  bindToggle(rowCd,      'countdown', () => {
+    // ONにしたとき、時刻が入っていて既に過ぎていれば次の同時刻に繰り越す
+    const now = new Date();
+    if (state.cdTime && (!state.cdTarget || state.cdTarget <= now.getTime())) {
+      state.cdTarget = nextOccurrence(state.cdTime, now);
+    }
+    if (!state.cdTime) setTimeout(() => cdTimeInput.focus(), 0);
+  });
+
+  cdTimeInput.addEventListener('change', () => {
+    const v = cdTimeInput.value;
+    state.cdTime = v;
+    state.cdTarget = v ? nextOccurrence(v, new Date()) : null;
+    applySettings();
+  });
+  cdLabelInput.addEventListener('input', () => {
+    state.cdLabel = cdLabelInput.value;
+    applySettings();
+  });
+
+  // 起動時: 既に猶予時間を過ぎている目標は破棄してから初回描画
+  expireCountdown(new Date());
+  applySettings();
+  tick();
+  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
 
   const gear = document.getElementById('gear');
   const panel = document.getElementById('panel');
