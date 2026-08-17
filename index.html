@@ -154,53 +154,69 @@
   }
 
   /* countdown to the next event, shown beside the date */
-  .countdown {
-    color: var(--accent);
-    letter-spacing: 0.14em;
-    white-space: nowrap;
+  .cd-slot {
+    display: inline-flex;
+    align-items: baseline;
   }
-  .countdown::before {
+  .cd-slot::before {
     content: "·";
     color: var(--fg-faint);
     margin: 0 12px;
     letter-spacing: 0;
   }
-  .countdown.hidden { display: none; }
+  .countdown {
+    color: var(--accent);
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
   .countdown.due { animation: dueBlink 1.6s ease-in-out infinite; }
   @keyframes dueBlink {
     0%, 100% { opacity: 1; }
     50%      { opacity: 0.3; }
   }
+  .cd-slot .hidden { display: none; }
 
-  /* countdown inputs inside the settings panel */
-  .fields {
-    display: grid;
-    gap: 8px;
-    padding: 2px 12px 10px;
-  }
-  .fields.hidden { display: none; }
-  .fields input {
-    width: 100%;
-    font-family: inherit;
-    font-size: 14px;
-    color: var(--fg);
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: oklch(1 0 0 / 0.7);
-    font-variant-numeric: tabular-nums;
-  }
-  .fields input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px oklch(0.62 0.08 240 / 0.18);
-  }
-  .field-note {
-    font-size: 11px;
+  /* "次の予定 ＋" text link, shown while nothing is scheduled */
+  .cd-add {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font: inherit;
+    letter-spacing: 0.14em;
     color: var(--fg-faint);
-    letter-spacing: 0.02em;
-    min-height: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 160ms;
   }
+  .cd-add:hover { color: var(--accent); text-decoration: underline; }
+  .cd-add:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  .cd-add .cd-plus { margin-left: 0.4em; }
+
+  /* pencil button beside a running countdown */
+  .cd-edit {
+    width: 22px;
+    height: 22px;
+    margin-left: 6px;
+    border: none;
+    background: transparent;
+    color: var(--fg-faint);
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    align-self: center;
+    transition: color 150ms, background 150ms;
+  }
+  .cd-edit:hover {
+    color: var(--accent);
+    background: oklch(0.62 0.08 240 / 0.1);
+  }
+  .cd-edit svg { width: 13px; height: 13px; pointer-events: none; }
 
   /* top-left nav pill (FOCUS / back) */
   .nav-pill {
@@ -1128,6 +1144,62 @@
   }
   .edit-save-btn:hover { background: oklch(0.56 0.09 240); }
 
+  .edit-delete-btn {
+    height: 36px;
+    padding: 0 16px;
+    margin-right: auto;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: oklch(0.55 0.1 25);
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 140ms;
+  }
+  .edit-delete-btn:hover { background: oklch(0.55 0.1 25 / 0.1); }
+
+  /* ── Next-event modal (reuses the .edit-* dialog styles) ────── */
+  .event-dialog { max-width: 340px; }
+
+  .event-input {
+    width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 16px;
+    font-weight: 300;
+    font-family: inherit;
+    color: var(--fg);
+    outline: none;
+    transition: border-color 180ms, box-shadow 180ms;
+  }
+  .event-input[type="time"] {
+    font-size: 18px;
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+  .event-input:focus {
+    border-color: oklch(0.62 0.08 240 / 0.6);
+    box-shadow: 0 0 0 3px oklch(0.62 0.08 240 / 0.1);
+  }
+  .event-input.invalid {
+    border-color: oklch(0.62 0.09 25 / 0.7);
+    box-shadow: 0 0 0 3px oklch(0.62 0.09 25 / 0.12);
+  }
+
+  .event-hint {
+    font-size: 11px;
+    color: var(--fg-faint);
+    letter-spacing: 0.02em;
+    margin-top: 6px;
+    display: block;
+    min-height: 16px;
+  }
+  .event-hint.error { color: oklch(0.62 0.09 25); }
+
   /* ── Dark mode ─────────────────────────────────────────────── */
   body { transition: background-color 400ms ease; }
 
@@ -1169,8 +1241,7 @@
     background: oklch(0.28 0.01 250 / 0.7);
   }
 
-  body.dark .task-input,
-  body.dark .fields input {
+  body.dark .task-input {
     background: oklch(0.19 0.01 250 / 0.8);
   }
 
@@ -1222,8 +1293,12 @@
     background: oklch(0.28 0.01 250 / 0.7);
   }
   body.dark .edit-task-area,
-  body.dark .edit-dur-input {
+  body.dark .edit-dur-input,
+  body.dark .event-input {
     background: oklch(0.22 0.01 250 / 0.8);
+  }
+  body.dark .cd-edit:hover {
+    background: oklch(0.62 0.08 240 / 0.15);
   }
   body.dark .history-edit:hover {
     background: oklch(0.62 0.08 240 / 0.15);
@@ -1239,7 +1314,7 @@
       <span id="hh">00</span><span class="sep">:</span><span id="mm">00</span><span class="seconds"><span class="sep">:</span><span id="ss">00</span></span>
     </div>
     <div class="date">
-      <span id="date">----/--/--</span><span class="dow" id="dow">(-)</span><span class="countdown hidden" id="countdown"></span>
+      <span id="date">----/--/--</span><span class="dow" id="dow">(-)</span><span class="cd-slot" id="cd-slot"><button class="cd-add" id="cd-add" type="button">次の予定<span class="cd-plus" aria-hidden="true">＋</span></button><span class="cd-live hidden" id="cd-live"><span class="countdown" id="countdown"></span><button class="cd-edit" id="cd-edit" type="button" aria-label="予定を編集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></span></span>
     </div>
   </main>
 
@@ -1336,6 +1411,34 @@
     </div>
   </div>
 
+  <!-- Next-event modal -->
+  <div class="edit-modal" id="event-modal" aria-hidden="true">
+    <div class="edit-dialog event-dialog" role="dialog" aria-modal="true" aria-labelledby="event-title">
+      <div class="edit-header">
+        <span class="edit-title" id="event-title">次の予定</span>
+        <button class="edit-close-btn" id="event-close-btn" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="edit-body">
+        <div>
+          <label class="edit-field-label" for="event-time">時刻</label>
+          <input class="event-input" id="event-time" type="time" autocomplete="off">
+          <span class="event-hint" id="event-hint"></span>
+        </div>
+        <div>
+          <label class="edit-field-label" for="event-name">予定名（任意）</label>
+          <input class="event-input" id="event-name" type="text" maxlength="16" placeholder="ミーティング など" autocomplete="off">
+        </div>
+      </div>
+      <div class="edit-footer">
+        <button class="edit-delete-btn" id="event-delete-btn" style="display:none">表示をOFF</button>
+        <button class="edit-cancel-btn" id="event-cancel-btn">キャンセル</button>
+        <button class="edit-save-btn" id="event-save-btn">保存</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Top-left nav: FOCUS button (clock view) / back button (other views) -->
   <button class="nav-pill" id="focus-btn" aria-label="フォーカスモードへ">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1385,18 +1488,6 @@
         <div class="row-hint">暗い配色に切り替え</div>
       </div>
       <div class="toggle" aria-hidden="true"></div>
-    </div>
-    <div class="row" id="row-countdown" role="switch" aria-checked="false" tabindex="0">
-      <div>
-        <div class="row-label">次の予定まで</div>
-        <div class="row-hint">日付の横に残り時間を表示</div>
-      </div>
-      <div class="toggle" aria-hidden="true"></div>
-    </div>
-    <div class="fields hidden" id="cd-fields">
-      <input type="time" id="cd-time" aria-label="予定の時刻" />
-      <input type="text" id="cd-label" maxlength="16" placeholder="予定名（任意）" aria-label="予定名" />
-      <div class="field-note" id="cd-note"></div>
     </div>
   </div>
 
@@ -1452,12 +1543,10 @@
   const rowSeconds = document.getElementById('row-seconds');
   const rowBg      = document.getElementById('row-bg');
   const rowDark    = document.getElementById('row-dark');
-  const rowCd      = document.getElementById('row-countdown');
-  const cdFields     = document.getElementById('cd-fields');
-  const cdTimeInput  = document.getElementById('cd-time');
-  const cdLabelInput = document.getElementById('cd-label');
-  const cdNote       = document.getElementById('cd-note');
-  const cdEl         = document.getElementById('countdown');
+  const cdEl       = document.getElementById('countdown');
+  const cdLive     = document.getElementById('cd-live');
+  const cdAddBtn   = document.getElementById('cd-add');
+  const cdEditBtn  = document.getElementById('cd-edit');
 
   // ── Countdown to the next event ────────────────────────────
   // 'HH:MM' から、base より後の直近の日時を求める（過ぎていれば翌日）
@@ -1478,15 +1567,22 @@
   // 予定時刻を10分過ぎたら自動で片付ける
   function expireCountdown(now) {
     if (state.cdTarget && now.getTime() - state.cdTarget > GRACE_MS) {
-      state.cdTarget = null;
-      state.cdTime = '';
+      clearEvent();
       applySettings();
     }
   }
 
+  function clearEvent() {
+    state.countdown = false;
+    state.cdTarget = null;
+    state.cdTime = '';
+    state.cdLabel = '';
+  }
+
   function renderCountdown(now) {
     const active = state.countdown && state.cdTarget;
-    cdEl.classList.toggle('hidden', !active);
+    cdLive.classList.toggle('hidden', !active);
+    cdAddBtn.classList.toggle('hidden', !!active);
     if (!active) {
       cdEl.classList.remove('due');
       cdEl.textContent = '';
@@ -1508,12 +1604,9 @@
     cdEl.textContent = `${name || '次の予定'}まで ${rest}`;
   }
 
-  function updateCdNote() {
-    if (!state.cdTarget) {
-      cdNote.textContent = state.countdown ? '予定の時刻を入力してください' : '';
-      return;
-    }
-    const t = new Date(state.cdTarget);
+  // 目標時刻を「今日 14:30 に予定」のような文言にする
+  function describeTarget(target) {
+    const t = new Date(target);
     const startOfDay = (d) => {
       const x = new Date(d);
       x.setHours(0, 0, 0, 0);
@@ -1530,7 +1623,7 @@
     const dayLabel = day === today ? '今日'
       : day === tomorrow ? '明日'
       : `${t.getMonth() + 1}/${t.getDate()}`;
-    cdNote.textContent = `${dayLabel} ${pad(t.getHours())}:${pad(t.getMinutes())} に予定`;
+    return `${dayLabel} ${pad(t.getHours())}:${pad(t.getMinutes())} に予定`;
   }
 
   function applySettings() {
@@ -1543,12 +1636,6 @@
     rowBg.setAttribute('aria-checked', String(state.showBg));
     rowDark.classList.toggle('on', state.darkMode);
     rowDark.setAttribute('aria-checked', String(state.darkMode));
-    rowCd.classList.toggle('on', state.countdown);
-    rowCd.setAttribute('aria-checked', String(state.countdown));
-    cdFields.classList.toggle('hidden', !state.countdown);
-    if (cdTimeInput.value !== state.cdTime) cdTimeInput.value = state.cdTime;
-    if (cdLabelInput.value !== state.cdLabel) cdLabelInput.value = state.cdLabel;
-    updateCdNote();
     renderCountdown(new Date());
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
   }
@@ -1567,24 +1654,82 @@
   bindToggle(rowSeconds, 'showSeconds');
   bindToggle(rowBg,      'showBg');
   bindToggle(rowDark,    'darkMode');
-  bindToggle(rowCd,      'countdown', () => {
-    // ONにしたとき、時刻が入っていて既に過ぎていれば次の同時刻に繰り越す
-    const now = new Date();
-    if (state.cdTime && (!state.cdTarget || state.cdTarget <= now.getTime())) {
-      state.cdTarget = nextOccurrence(state.cdTime, now);
-    }
-    if (!state.cdTime) setTimeout(() => cdTimeInput.focus(), 0);
-  });
 
-  cdTimeInput.addEventListener('change', () => {
-    const v = cdTimeInput.value;
-    state.cdTime = v;
-    state.cdTarget = v ? nextOccurrence(v, new Date()) : null;
+  // ── Next-event modal ────────────────────────────────────────
+  const eventModal     = document.getElementById('event-modal');
+  const eventTimeInput = document.getElementById('event-time');
+  const eventNameInput = document.getElementById('event-name');
+  const eventHint      = document.getElementById('event-hint');
+  const eventTitle     = document.getElementById('event-title');
+  const eventDeleteBtn = document.getElementById('event-delete-btn');
+  const eventCloseBtn  = document.getElementById('event-close-btn');
+  const eventCancelBtn = document.getElementById('event-cancel-btn');
+  const eventSaveBtn   = document.getElementById('event-save-btn');
+
+  function updateEventHint() {
+    const target = nextOccurrence(eventTimeInput.value, new Date());
+    eventHint.classList.remove('error');
+    eventHint.textContent = target ? describeTarget(target) : '';
+  }
+
+  function openEventModal() {
+    const editing = !!(state.countdown && state.cdTarget);
+    eventTitle.textContent = editing ? '予定を編集' : '次の予定';
+    eventDeleteBtn.style.display = editing ? '' : 'none';
+    eventTimeInput.value = editing ? state.cdTime : '';
+    eventNameInput.value = editing ? state.cdLabel : '';
+    eventTimeInput.classList.remove('invalid');
+    updateEventHint();
+    eventModal.classList.add('open');
+    eventModal.setAttribute('aria-hidden', 'false');
+    setPanelOpen(false);
+    setTimeout(() => eventTimeInput.focus(), 0);
+  }
+
+  function closeEventModal() {
+    eventModal.classList.remove('open');
+    eventModal.setAttribute('aria-hidden', 'true');
+  }
+
+  function saveEvent() {
+    const v = eventTimeInput.value;
+    const target = nextOccurrence(v, new Date());
+    if (!target) {
+      eventTimeInput.classList.add('invalid');
+      eventHint.classList.add('error');
+      eventHint.textContent = '時刻を入力してください';
+      return;
+    }
+    state.countdown = true;
+    state.cdTime    = v;
+    state.cdLabel   = eventNameInput.value.trim();
+    state.cdTarget  = target;
+    closeEventModal();
+    applySettings();
+  }
+
+  cdAddBtn.addEventListener('click', openEventModal);
+  cdEditBtn.addEventListener('click', openEventModal);
+  eventTimeInput.addEventListener('input', () => {
+    eventTimeInput.classList.remove('invalid');
+    updateEventHint();
+  });
+  eventSaveBtn.addEventListener('click', saveEvent);
+  eventNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); saveEvent(); }
+  });
+  eventDeleteBtn.addEventListener('click', async () => {
+    const ok = await showConfirm('次の予定の表示をOFFにしますか？', { confirmLabel: 'OFFにする', danger: true });
+    if (!ok) return;
+    clearEvent();
+    closeEventModal();
     applySettings();
   });
-  cdLabelInput.addEventListener('input', () => {
-    state.cdLabel = cdLabelInput.value;
-    applySettings();
+  eventCloseBtn.addEventListener('click',  closeEventModal);
+  eventCancelBtn.addEventListener('click', closeEventModal);
+  eventModal.addEventListener('click', (e) => { if (e.target === eventModal) closeEventModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && eventModal.classList.contains('open')) closeEventModal();
   });
 
   // 起動時: 既に猶予時間を過ぎている目標は破棄してから初回描画
